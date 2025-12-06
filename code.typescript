@@ -1,0 +1,520 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "/components/ui/card";
+import { Button } from "/components/ui/button";
+import { Input } from "/components/ui/input";
+import { Label } from "/components/ui/label";
+import { Camera, Package, MapPin, User, Phone, CheckCircle, XCircle, AlertCircle } from "lucide-react";
+
+interface EnvioData {
+  id: string;
+  codigo: string;
+  destinatario: string;
+  direccion: string;
+  telefono: string;
+  estado: string;
+  contenido: string;
+}
+
+export default function RepartidorPage() {
+  const [repartidor, setRepartidor] = useState<string>("Juan Pérez");
+  const [scanning, setScanning] = useState(false);
+  const [manualEntry, setManualEntry] = useState(false);
+  const [codigoManual, setCodigoManual] = useState("");
+  const [envioData, setEnvioData] = useState<EnvioData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Datos de ejemplo para demostración
+  const enviosEjemplo: { [key: string]: EnvioData } = {
+    "ENV001": {
+      id: "1",
+      codigo: "ENV001",
+      destinatario: "María González",
+      direccion: "Calle Principal 123, Apt 4B, Zona Norte",
+      telefono: "+58 412-1234567",
+      estado: "EN_TRANSITO",
+      contenido: "Documentos importantes"
+    },
+    "ENV002": {
+      id: "2",
+      codigo: "ENV002",
+      destinatario: "Carlos Rodríguez",
+      direccion: "Av. Bolívar 456, Local 2, Centro",
+      telefono: "+58 424-7654321",
+      estado: "EN_TRANSITO",
+      contenido: "Paquete electrónico"
+    },
+    "ENV003": {
+      id: "3",
+      codigo: "ENV003",
+      destinatario: "Ana Martínez",
+      direccion: "Urbanización Los Pinos, Casa 789",
+      telefono: "+58 414-9876543",
+      estado: "EN_TRANSITO",
+      contenido: "Ropa y accesorios"
+    }
+  };
+
+  // Iniciar cámara
+  const startCamera = async () => {
+    try {
+      setError(null);
+      setScanning(true);
+      setManualEntry(false);
+      
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }
+      });
+      
+      streamRef.current = stream;
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+
+      // Intentar usar BarcodeDetector si está disponible
+      if ('BarcodeDetector' in window) {
+        startBarcodeDetection();
+      } else {
+        // Fallback: mostrar opción de ingreso manual
+        setTimeout(() => {
+          setError("Tu navegador no soporta detección automática de QR. Usa ingreso manual.");
+        }, 2000);
+      }
+    } catch (err) {
+      console.error("Error al acceder a la cámara:", err);
+      setError("No se pudo acceder a la cámara. Intenta con ingreso manual.");
+      setScanning(false);
+    }
+  };
+
+  // Detección de código de barras
+  const startBarcodeDetection = async () => {
+    if (!('BarcodeDetector' in window)) return;
+
+    try {
+      const barcodeDetector = new (window as any).BarcodeDetector({
+        formats: ['qr_code']
+      });
+
+      scanIntervalRef.current = setInterval(async () => {
+        if (videoRef.current && canvasRef.current) {
+          const canvas = canvasRef.current;
+          const video = videoRef.current;
+          
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            try {
+              const barcodes = await barcodeDetector.detect(canvas);
+              
+              if (barcodes.length > 0) {
+                const codigo = barcodes[0].rawValue;
+                handleCodigoDetectado(codigo);
+              }
+            } catch (err) {
+              console.error("Error al detectar código:", err);
+            }
+          }
+        }
+      }, 500);
+    } catch (err) {
+      console.error("Error al iniciar detector:", err);
+      setError("Error en la detección automática. Usa ingreso manual.");
+    }
+  };
+
+  // Detener cámara
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    
+    if (scanIntervalRef.current) {
+      clearInterval(scanIntervalRef.current);
+      scanIntervalRef.current = null;
+    }
+    
+    setScanning(false);
+  };
+
+  // Manejar código detectado
+  const handleCodigoDetectado = (codigo: string) => {
+    stopCamera();
+    buscarEnvio(codigo);
+  };
+
+  // Buscar envío (simulado - en producción sería una llamada a API)
+  const buscarEnvio = async (codigo: string) => {
+    setLoading(true);
+    setError(null);
+    
+    // Simular llamada a API
+    setTimeout(() => {
+      const envio = enviosEjemplo[codigo];
+      
+      if (envio) {
+        setEnvioData(envio);
+        setSuccess(false);
+      } else {
+        setError(`No se encontró el envío con código: ${codigo}`);
+      }
+      
+      setLoading(false);
+    }, 1000);
+  };
+
+  // Confirmar entrega
+  const confirmarEntrega = async () => {
+    if (!envioData) return;
+    
+    setLoading(true);
+    
+    // Simular actualización en BD
+    setTimeout(() => {
+      setSuccess(true);
+      setLoading(false);
+      
+      // Resetear después de 3 segundos
+      setTimeout(() => {
+        setEnvioData(null);
+        setSuccess(false);
+        setCodigoManual("");
+      }, 3000);
+    }, 1500);
+  };
+
+  // Ingreso manual
+  const handleIngresoManual = () => {
+    stopCamera();
+    setManualEntry(true);
+    setScanning(false);
+  };
+
+  const handleBuscarManual = () => {
+    if (codigoManual.trim()) {
+      buscarEnvio(codigoManual.trim().toUpperCase());
+      setManualEntry(false);
+    }
+  };
+
+  // Cancelar operación
+  const handleCancelar = () => {
+    stopCamera();
+    setManualEntry(false);
+    setEnvioData(null);
+    setError(null);
+    setSuccess(false);
+    setCodigoManual("");
+  };
+
+  // Cleanup
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white p-4">
+      <div className="max-w-2xl mx-auto space-y-6">
+        
+        {/* Header */}
+        <div className="bg-gradient-to-r from-blue-600 to-blue-700 rounded-xl p-6 text-white shadow-lg">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold mb-1">LO LLEVO EXPRESS</h1>
+              <p className="text-blue-100 text-sm">Portal de Repartidor</p>
+            </div>
+            <Package className="w-12 h-12 opacity-80" />
+          </div>
+          <div className="mt-4 pt-4 border-t border-blue-500">
+            <div className="flex items-center gap-2">
+              <User className="w-4 h-4" />
+              <span className="font-medium">{repartidor}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Estado: Sin escanear */}
+        {!scanning && !manualEntry && !envioData && (
+          <Card className="shadow-lg border-2 border-blue-100">
+            <CardHeader className="text-center">
+              <CardTitle className="text-2xl">Escanear Envío</CardTitle>
+              <CardDescription>
+                Escanea el código QR del paquete o ingresa el código manualmente
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                onClick={startCamera}
+                className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-lg"
+                size="lg"
+              >
+                <Camera className="w-6 h-6 mr-2" />
+                Activar Cámara
+              </Button>
+              
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-gray-300"></div>
+                </div>
+                <div className="relative flex justify-center text-sm">
+                  <span className="px-4 bg-white text-gray-500">o</span>
+                </div>
+              </div>
+              
+              <Button
+                onClick={handleIngresoManual}
+                variant="outline"
+                className="w-full h-14 text-lg border-2 border-blue-200 hover:bg-blue-50"
+                size="lg"
+              >
+                Ingresar Código Manual
+              </Button>
+
+              <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <p className="text-sm font-semibold text-blue-900 mb-2">💡 Códigos de ejemplo:</p>
+                <div className="space-y-1 text-sm text-blue-700">
+                  <p>• ENV001 - María González</p>
+                  <p>• ENV002 - Carlos Rodríguez</p>
+                  <p>• ENV003 - Ana Martínez</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Estado: Escaneando */}
+        {scanning && (
+          <Card className="shadow-lg border-2 border-blue-400">
+            <CardHeader className="text-center pb-4">
+              <CardTitle className="text-xl flex items-center justify-center gap-2">
+                <div className="animate-pulse w-3 h-3 bg-blue-600 rounded-full"></div>
+                Escaneando...
+              </CardTitle>
+              <CardDescription>
+                Apunta la cámara al código QR del paquete
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="relative bg-black rounded-lg overflow-hidden aspect-video">
+                <video
+                  ref={videoRef}
+                  className="w-full h-full object-cover"
+                  playsInline
+                  muted
+                />
+                <canvas ref={canvasRef} className="hidden" />
+                
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div className="w-64 h-64 border-4 border-blue-500 rounded-lg shadow-lg">
+                    <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white rounded-tl-lg"></div>
+                    <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white rounded-tr-lg"></div>
+                    <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white rounded-bl-lg"></div>
+                    <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white rounded-br-lg"></div>
+                  </div>
+                </div>
+              </div>
+              
+              {error && (
+                <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg flex items-start gap-2">
+                  <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-yellow-800">{error}</p>
+                </div>
+              )}
+              
+              <div className="flex gap-3">
+                <Button
+                  onClick={handleIngresoManual}
+                  variant="outline"
+                  className="flex-1"
+                >
+                  Ingreso Manual
+                </Button>
+                <Button
+                  onClick={stopCamera}
+                  variant="outline"
+                  className="flex-1 border-red-200 text-red-600 hover:bg-red-50"
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Estado: Ingreso Manual */}
+        {manualEntry && (
+          <Card className="shadow-lg border-2 border-blue-200">
+            <CardHeader>
+              <CardTitle>Ingreso Manual</CardTitle>
+              <CardDescription>
+                Ingresa el código del envío manualmente
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="codigo">Código del Envío</Label>
+                <Input
+                  id="codigo"
+                  placeholder="Ej: ENV001"
+                  value={codigoManual}
+                  onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
+                  className="text-lg h-12"
+                  autoFocus
+                />
+              </div>
+              
+              <div className="flex gap-3">
+                <Button
+                  onClick={handleBuscarManual}
+                  disabled={!codigoManual.trim()}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 h-12"
+                >
+                  Buscar Envío
+                </Button>
+                <Button
+                  onClick={handleCancelar}
+                  variant="outline"
+                  className="flex-1 h-12"
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Estado: Loading */}
+        {loading && (
+          <Card className="shadow-lg border-2 border-blue-300">
+            <CardContent className="py-12">
+              <div className="flex flex-col items-center gap-4">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                <p className="text-lg font-medium text-gray-700">Buscando envío...</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Estado: Envío Encontrado */}
+        {envioData && !success && (
+          <Card className="shadow-lg border-2 border-green-200 bg-gradient-to-b from-white to-green-50">
+            <CardHeader className="bg-green-600 text-white rounded-t-lg">
+              <CardTitle className="flex items-center gap-2">
+                <Package className="w-6 h-6" />
+                Información del Envío
+              </CardTitle>
+              <CardDescription className="text-green-100">
+                Código: {envioData.codigo}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-6">
+              <div className="space-y-3">
+                <div className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200">
+                  <User className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500 font-medium">DESTINATARIO</p>
+                    <p className="text-base font-semibold text-gray-900">{envioData.destinatario}</p>
+                  </div>
+                </div>
+                
+                <div className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200">
+                  <MapPin className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500 font-medium">DIRECCIÓN</p>
+                    <p className="text-base text-gray-900">{envioData.direccion}</p>
+                  </div>
+                </div>
+                
+                <div className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200">
+                  <Phone className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500 font-medium">TELÉFONO</p>
+                    <p className="text-base font-mono text-gray-900">{envioData.telefono}</p>
+                  </div>
+                </div>
+                
+                <div className="flex items-start gap-3 p-3 bg-white rounded-lg border border-gray-200">
+                  <Package className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs text-gray-500 font-medium">CONTENIDO</p>
+                    <p className="text-base text-gray-900">{envioData.contenido}</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex gap-3 pt-2">
+                <Button
+                  onClick={confirmarEntrega}
+                  disabled={loading}
+                  className="flex-1 h-14 bg-green-600 hover:bg-green-700 text-lg font-semibold"
+                >
+                  <CheckCircle className="w-6 h-6 mr-2" />
+                  Confirmar Entrega
+                </Button>
+                <Button
+                  onClick={handleCancelar}
+                  variant="outline"
+                  className="h-14 px-6 border-2"
+                >
+                  <XCircle className="w-5 h-5" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Estado: Éxito */}
+        {success && (
+          <Card className="shadow-lg border-2 border-green-400 bg-gradient-to-b from-green-50 to-white">
+            <CardContent className="py-12">
+              <div className="flex flex-col items-center gap-4 text-center">
+                <div className="w-20 h-20 bg-green-600 rounded-full flex items-center justify-center animate-bounce">
+                  <CheckCircle className="w-12 h-12 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-bold text-green-900 mb-2">¡Entrega Confirmada!</h3>
+                  <p className="text-green-700">
+                    El envío <span className="font-mono font-bold">{envioData?.codigo}</span> ha sido marcado como entregado
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Error General */}
+        {error && !scanning && (
+          <Card className="shadow-lg border-2 border-red-200 bg-red-50">
+            <CardContent className="py-6">
+              <div className="flex items-start gap-3">
+                <XCircle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-red-900">Error</p>
+                  <p className="text-red-700">{error}</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+      </div>
+    </div>
+  );
+}
